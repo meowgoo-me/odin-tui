@@ -14,6 +14,8 @@ import str "core:strings"
 BuilderOptions :: struct {
     store : rawptr,
     size  : int,
+    kind  : string,
+    id    : string,
 }
 
 instantiate :: proc (e : ^Element) -> ^Element {
@@ -31,6 +33,8 @@ builder_prepare :: proc (default : $ty, opt : BuilderOptions) -> ^ty {
     bytes := make([]u8, size)
     e : ^ty = cast(^ty)raw_data(bytes)
     e^ = default
+    if len(opt.kind) > 0 { e.kind = opt.kind }
+    if len(opt.id) > 0 { e.id = opt.id }
     e.size = size
     return e
 }

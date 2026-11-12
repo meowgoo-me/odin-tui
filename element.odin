@@ -68,6 +68,7 @@ ElementStatus :: struct {
 
 
 Element :: struct {
+    id   : string, // NOTE: should only be used for element_locate
     kind : string,
     size : int,
 
@@ -272,6 +273,7 @@ element_clone :: proc (e : ^Element, allocator := context.allocator) -> ^Element
 }
 
 element_freeSelf :: proc (e : ^Element, allocator := context.allocator) {
+    e->free()
     return
 }
 
@@ -285,6 +287,38 @@ element_free :: proc (e : ^Element, allocator := context.allocator) {
     return
 }
 
+element_clearChildren :: proc (e : ^Element, allocator := context.allocator) {
+    for &c in e.children {
+        element_free(c, allocator)
+    }
+
+    clear(&e.children)
+    return
+}
+
+element_insertBefore :: proc (pivot : ^Element, e : ^Element) {
+    if pivot.parent == nil { panic("bad") }
+
+    i := element_getParentIndex(pivot)
+    inject_at(&pivot.parent.children, i, e)
+    e.parent = pivot.parent
+    return
+}
+
+element_insertAfter :: proc (pivot : ^Element, e : ^Element) {
+    if pivot.parent == nil { panic("bad") }
+
+    i := element_getParentIndex(pivot)
+    inject_at(&pivot.parent.children, i + 1, e)
+    e.parent = pivot.parent
+    return
+}
+
+element_appendChild :: proc (parent : ^Element, e : ^Element) {
+    inject_at(&parent.children, len(parent.children), e)
+    e.parent = parent
+    return
+}
 
 
 
@@ -344,6 +378,12 @@ element_findChildContainingFocus :: proc (e : ^Element) -> (child : ^Element, fo
     return
 }
 
+element_containsFocus :: proc (e : ^Element) -> bool {
+    if element_isFocused(e) { return true }
+    _, result := element_findChildContainingFocus(e)
+    return result
+}
+
 BACK :: -1
 
 // NOTE: this doesnt return an ok cuz its very inconvenient
@@ -352,14 +392,55 @@ element_retrieve :: proc ($ty : typeid, root : ^Element, path : []int, kind : st
     for next in path {
         if next >= len(root.children) { return }
 
-        if next == BACK && !element_isRoot(root)
-             { root = root.parent }
-        else { root = root.children[next] }
+        if      next == BACK && element_isRoot(root) { return }
+        else if next == BACK                         { root = root.parent }
+        else                                         { root = root.children[next] }
     }
 
     if kind != "" && root.kind != kind { return }
 
     e = cast(^ty)root
+    return
+}
+
+element_locate :: proc ($ty : typeid, root : ^Element, id : string) -> (e : ^ty = nil) {
+    if root.id == id { return cast(^ty)root }
+
+    for c in root.children {
+        e = element_locate(ty, c, id)
+        if e != nil { return }
+    }
+
+    return
+}
+
+element_locateBackwards :: proc ($ty : typeid, root : ^Element, id : string) -> (e : ^ty = nil) {
+    if root.id == id { return cast(^ty)root }
+    if root.parent == nil { return nil }
+    return element_locateBackwards(ty, root.parent, id)
+}
+
+element_removeSelf :: proc (e : ^Element, dontFree : bool = false) -> (result : ^Element = nil) {
+    redoFocus := element_containsFocus(e)
+
+    if e.parent != nil {
+        i := element_getParentIndex(e)
+        ordered_remove(&e.parent.children, i)
+    }
+
+    // TODO: this might require finer attention
+    if redoFocus {
+        element_getLayer(e).focus = nil
+        element_focus(e.parent)
+    }
+
+    if dontFree {
+        result = e
+    }
+    else {
+        element_free(e)
+    }
+
     return
 }
 
@@ -707,7 +788,7 @@ Element_Linear_default :: Element_Linear{
     focus = proc (self : ^Element) {
         self := cast(^Element_Linear)self
 
-        if len(self.children) != 0 {
+        if len(self.children) > 0 {
             element_focus(self.children[0])
         }
         else {

@@ -42,6 +42,10 @@ EnvironmentLayer :: struct {
     focused : bool,
 }
 
+State :: distinct u64
+STATE_DEFAULT       :: State(0)
+STATE_TYPING        :: State(1)
+
 Environment :: struct {
     quit : bool,
     availableLayerId : int,
@@ -50,6 +54,16 @@ Environment :: struct {
     blueprints : map[struct{ category : u64, index : u64 }]^Element,
 
     layers : [dynamic]EnvironmentLayer,
+
+    // TODO: how do we handle text input state management-wise?
+    // Like either every component that uses `input` does
+    // if env.state == typing { return }
+    // or there's some mechanism for input capturing
+    // Like im not sure where is the good boundary of "this is
+    // managed by the framework" vs "this is entirely usef-definable"
+
+    // NOTE: Not used by the framework, just for general usage
+    state : State,
 }
 
 
