@@ -24,6 +24,16 @@ Event :: struct {
 
 Nav :: enum {
     N, E, S, W,
+
+    H = E,
+    J = S,
+    K = N,
+    L = E,
+
+    Left  = W,
+    Right = E,
+    Up    = N,
+    Down  = S,
 }
 
 Pos_from_Nav :: proc (n : Nav) -> Pos {
@@ -320,6 +330,29 @@ element_appendChild :: proc (parent : ^Element, e : ^Element) {
     return
 }
 
+element_insertBeforeOrAppend :: proc (parent : ^Element, pivot : ^Element, e : ^Element) -> bool {
+    if pivot == nil {
+        element_appendChild(parent, e)
+        return true
+    }
+    else {
+        element_insertBefore(pivot, e)
+        return false
+    }
+}
+
+element_insertAfterOrPrepend :: proc (parent : ^Element, pivot : ^Element, e : ^Element) -> bool {
+    if pivot == nil {
+        inject_at(&parent.children, 0, e)
+        e.parent = pivot.parent
+        return true
+    }
+    else {
+        element_insertAfter(pivot, e)
+        return false
+    }
+}
+
 
 
 
@@ -384,20 +417,27 @@ element_containsFocus :: proc (e : ^Element) -> bool {
     return result
 }
 
+
+
+// TODO: i think it's fine if location procedures panic, since it only
+// ever makes sense to use them on a known layout. Still, we might want
+// a non-panicking ok-returning versions, although idk who would ever
+// use them (certainly not me)
+
 BACK :: -1
 
 // NOTE: this doesnt return an ok cuz its very inconvenient
 element_retrieve :: proc ($ty : typeid, root : ^Element, path : []int, kind : string = "") -> (e : ^ty = nil) {
     root := root
     for next in path {
-        if next >= len(root.children) { return }
+        if next >= len(root.children) { panic("element_retrieve: index out of bounds") }
 
-        if      next == BACK && element_isRoot(root) { return }
+        if      next == BACK && element_isRoot(root) { panic("element_retrieve: BACK on a root") }
         else if next == BACK                         { root = root.parent }
         else                                         { root = root.children[next] }
     }
 
-    if kind != "" && root.kind != kind { return }
+    if kind != "" && root.kind != kind { panic("element_retrieve: kind doesn't match") }
 
     e = cast(^ty)root
     return
@@ -419,6 +459,11 @@ element_locateBackwards :: proc ($ty : typeid, root : ^Element, id : string) -> 
     if root.parent == nil { return nil }
     return element_locateBackwards(ty, root.parent, id)
 }
+
+
+
+
+
 
 element_removeSelf :: proc (e : ^Element, dontFree : bool = false) -> (result : ^Element = nil) {
     redoFocus := element_containsFocus(e)
@@ -769,7 +814,7 @@ Element_Linear :: struct {
     stretching : LinearStretching, // TODO: clone
 }
 
-// TODO: allow user to *hardcore* proportion values
+// TODO: allow user to *hardcode* proportion values
 Element_Linear_default :: Element_Linear{
     kind = "Linear",
     size = size_of(Element_Linear),
