@@ -88,6 +88,7 @@ Element :: struct {
     parent : ^Element,
     lastRenderedRect : Rect,
 
+    style      : proc (self : ^Element, suggestedStyle : FontStyle) -> (style : FontStyle),
     render     : proc (self : ^Element, ctx : ^RenderingContext, rect : Rect),
     negotiate  : proc (self : ^Element, constraints : Constraints) -> (size : Pos),
 
@@ -109,6 +110,10 @@ Element :: struct {
     // TODO: this might become a struct of style-related things
     stretch : [2]bool,
     newBoxesLayer : bool,
+}
+
+style_default :: proc (self : ^Element, suggestedStyle : FontStyle) -> (style : FontStyle) {
+    return suggestedStyle
 }
 
 render_default :: proc (self : ^Element, ctx : ^RenderingContext, rect : Rect) {
@@ -204,6 +209,11 @@ Element_default :: Element{
 
 element_render :: proc (e : ^Element, ctx : ^RenderingContext, rect : Rect) {
     oldStyle := c_styleGet(ctx.commandBuffer)
+    defer c_style(ctx.commandBuffer, oldStyle)
+
+    newStyle := e->style(oldStyle)
+    c_style(ctx.commandBuffer, newStyle)
+
     oldLayer := ctx.sharedBoxLayer
 
     if e.newBoxesLayer {
@@ -212,10 +222,6 @@ element_render :: proc (e : ^Element, ctx : ^RenderingContext, rect : Rect) {
 
     e->render(ctx, rect)
     e.lastRenderedRect = rect
-
-    if c_styleGet(ctx.commandBuffer) != oldStyle {
-        c_style(ctx.commandBuffer, oldStyle)
-    }
 
     ctx.sharedBoxLayer = oldLayer
 }
@@ -639,6 +645,8 @@ Element_Box_default :: Element_Box{
 
     newBoxesLayer = true,
 
+    style = style_default,
+
     render = proc (self : ^Element, ctx : ^RenderingContext, rect : Rect) {
         self := cast(^Element_Box)self
 
@@ -706,16 +714,21 @@ Element_Label_default :: Element_Label{
     kind = "Label",
     size = size_of(Element_Label),
 
+    style = proc (self : ^Element, suggestedStyle : FontStyle) -> (style : FontStyle) {
+        self := cast(^Element_Label)self
+
+        style = suggestedStyle
+        if element_isFocused(self) && !self.disableFocusInvert {
+            style.mode ~= { .Inverse }
+        }
+
+        return
+    },
+
     render = proc (self : ^Element, ctx : ^RenderingContext, rect : Rect) {
         self := cast(^Element_Label)self
 
-        if element_isFocused(self) && !self.disableFocusInvert {
-            style := c_styleGet(ctx.commandBuffer)
-            style.mode ~= { .Inverse }
-            c_style(ctx.commandBuffer, style)
-            cc_fill(ctx.commandBuffer, rect)
-        }
-
+        cc_fill(ctx.commandBuffer, rect)
         drawTextBetterer(ctx, self.text, rect, { .Left, .Top }, .NoWrapping)
     },
 
@@ -821,6 +834,8 @@ Element_Linear_default :: Element_Linear{
     kind = "Linear",
     size = size_of(Element_Linear),
 
+    style = style_default,
+
     render = proc (self : ^Element, ctx : ^RenderingContext, rect : Rect) {
         Element_Linear_internalRender(self, ctx, rect, rect.zw, true)
     },
@@ -913,6 +928,8 @@ Element_Scroll :: struct {
 Element_Scroll_default :: Element_Scroll{
     kind = "Scroll",
     size = size_of(Element_Scroll),
+
+    style = style_default,
 
     render = proc (self : ^Element, ctx : ^RenderingContext, rect : Rect) {
         self := cast(^Element_Scroll)self
@@ -1245,6 +1262,8 @@ Element_Table :: struct {
 Element_Table_default :: Element_Table{
     kind = "Table",
     size = size_of(Element_Table),
+
+    style = style_default,
 
     render = proc (self : ^Element, ctx : ^RenderingContext, rect : Rect) {
         Element_Table_internalRender(self, rect, ctx, true)
