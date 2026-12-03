@@ -89,7 +89,7 @@ write_FontColor :: proc (c : FontColor, bg : bool, buffer : []u8) -> string {
         return fmt.bprintf(buffer, "\e[%v;5;%vm", bgi, color.id)
     case ColorRGB:
         bgi := bg ? 48 : 38
-        return fmt.bprintf(buffer, "\e[%v;2;%v;%v;%v", bgi, color.r, color.g, color.b)
+        return fmt.bprintf(buffer, "\e[%v;2;%v;%v;%vm", bgi, color.r, color.g, color.b)
     }
 
     panic("bad")
