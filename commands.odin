@@ -22,7 +22,7 @@ FontModeOption :: enum {
 
 FontMode :: bit_set[FontModeOption]
 
-FontColor_Standard :: enum {
+Color :: enum {
     Black = 30,
     Red = 31,
     Green = 32,
@@ -32,34 +32,31 @@ FontColor_Standard :: enum {
     Cyan = 36,
     White = 37,
     Default = 39,
+
+    Bright_Black = 90,
+    Bright_Red = 91,
+    Bright_Green = 92,
+    Bright_Yellow = 93,
+    Bright_Blue = 94,
+    Bright_Magenta = 95,
+    Bright_Cyan = 96,
+    Bright_White = 97,
 }
 
-FontColor_Bright :: enum {
-    Black = 90,
-    Red = 91,
-    Green = 92,
-    Yellow = 93,
-    Blue = 94,
-    Magenta = 95,
-    Cyan = 96,
-    White = 97,
-}
-
-FontColor_256 :: struct {
+Color256 :: struct {
     id : u8,
 }
 
-FontColor_RGB :: struct {
+ColorRGB :: struct {
     r : u8,
     g : u8,
     b : u8,
 }
 
 FontColor :: union {
-    FontColor_Standard,
-    FontColor_Bright,
-    FontColor_256,
-    FontColor_RGB,
+    Color,
+    Color256,
+    ColorRGB,
 }
 
 
@@ -77,23 +74,20 @@ FontStyle :: struct {
 // TODO: Is default just no mode and Standard.Default color?
 // NOTE: how the fuck is this not a compile time constant
 FontStyle_default := FontStyle{
-    mode = FontMode{},
-    fg = FontColor_Standard.Default,
-    bg = FontColor_Standard.Default,
+    mode = {},
+    fg = Color.Default,
+    bg = Color.Default,
 }
 
 write_FontColor :: proc (c : FontColor, bg : bool, buffer : []u8) -> string {
     switch color in c {
-    case FontColor_Standard:
+    case Color:
         bgi := bg ? 10 : 0
         return fmt.bprintf(buffer, "\e[%vm", int(color) + bgi)
-    case FontColor_Bright:
-        bgi := bg ? 10 : 0
-        return fmt.bprintf(buffer, "\e[%vm", int(color) + bgi)
-    case FontColor_256:
+    case Color256:
         bgi := bg ? 48 : 38
         return fmt.bprintf(buffer, "\e[%v;5;%vm", bgi, color.id)
-    case FontColor_RGB:
+    case ColorRGB:
         bgi := bg ? 48 : 38
         return fmt.bprintf(buffer, "\e[%v;2;%v;%v;%v", bgi, color.r, color.g, color.b)
     }

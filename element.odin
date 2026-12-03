@@ -710,7 +710,9 @@ Element_Label_default :: Element_Label{
         self := cast(^Element_Label)self
 
         if element_isFocused(self) && !self.disableFocusInvert {
-            c_style(ctx.commandBuffer, FontStyle{ fg = FontColor_Standard.Black, bg = FontColor_Standard.White })
+            style := c_styleGet(ctx.commandBuffer)
+            style.mode ~= { .Inverse }
+            c_style(ctx.commandBuffer, style)
             cc_fill(ctx.commandBuffer, rect)
         }
 
