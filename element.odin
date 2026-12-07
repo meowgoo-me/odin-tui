@@ -1237,7 +1237,6 @@ Element_Linear_internalRender :: proc (self : ^Element, ctx : ^RenderingContext,
         if useGap && i != len(self.children) - 1 {
             gsize := mflip(Pos{ singleLimit, 1 }, h)
             drawLine(ctx.bufferBoxes, { offset.x, offset.y, gsize.x, gsize.y }, border, FontStyle_default, ctx.sharedBoxLayer)
-
             offset += mflip(Pos{ 0, 1 }, h)
         }
     }

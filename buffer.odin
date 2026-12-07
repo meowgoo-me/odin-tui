@@ -82,6 +82,7 @@ drawBoxCell :: proc (buffer : Buffer(BoxCellData), pos : Pos, box : BoxCellData)
 }
 
 drawBox :: proc (buffer : Buffer(BoxCellData), rect : Rect, box : BoxType, style : FontStyle, layer : int) {
+    if box == .None { return }
     br := br_from_rect(rect)
 
     for x in (rect.x + 1)..<(br.x - 1) {
@@ -102,6 +103,7 @@ drawBox :: proc (buffer : Buffer(BoxCellData), rect : Rect, box : BoxType, style
 }
 
 drawLine :: proc (buffer : Buffer(BoxCellData), rect : Rect, box : BoxType, style : FontStyle, layer : int) {
+    if box == .None { return }
     if rect.z != 1 && rect.w != 1 { return }
     
     mask : [4]BoxTypeMask = rect.z == 1 ? { { box }, {}, { box }, {} } : { {}, { box }, {}, { box } }

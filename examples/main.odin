@@ -171,7 +171,7 @@ run :: proc () -> bool {
     tui.env_addComponent(&env, tui.Component.MessageBox, 0, textPopup)
 
     tui.env_addLayer(&env, root, { .Fill, .Fill }, true)
-    // tui.env_addLayer(&env, textPopup, { .Expand1, .Expand1 }, true)
+    tui.env_addLayer(&env, textPopup, { .Expand1, .Expand1 }, true)
 
 
 
@@ -255,6 +255,10 @@ run :: proc () -> bool {
 
         // TODO: are there any cases where non-unicode input is needed? raw bytes?
         c, _, err := io.read_rune(inputStream)
+        if c == 'Q' {
+            env.quit = true
+            continue
+        } 
 
         tui.env_input(&env, c)
     }
