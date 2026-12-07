@@ -214,9 +214,15 @@ interactiveEnable :: proc () -> (state : TerminalState, ok : bool = false) {
     if px.tcgetattr(px.STDIN_FILENO, &state.termios) != .OK { return }
 
     term := state.termios
-    term.c_lflag -= { .ECHO, .ICANON }
+    // NOTE: https://man7.org/linux/man-pages/man3/cfmakeraw.3.html
+    // TODO: not sure if we want to disable INLCR/ICRNL
+    term.c_iflag -= { .IGNBRK, .BRKINT, .PARMRK, .ISTRIP, /*.INLCR,*/ .IGNCR, /*.ICRNL,*/ .IXON }
+    term.c_oflag -= { .OPOST }
+    term.c_lflag -= { .ECHO, .ECHONL, .ICANON, .ISIG, .IEXTEN }
+    term.c_cflag -= (px.CSIZE + { .PARENB })
+    term.c_cflag += { .CS8 }
 
-    if px.tcsetattr(px.STDIN_FILENO, .TCSANOW, &term) != .OK { return }
+    if px.tcsetattr(px.STDIN_FILENO, .TCSANOW, &term) != .OK { panic("billions must die") }
 
     // Disable cursor
     os.write_string(os.stdout, "\e[?25l")
