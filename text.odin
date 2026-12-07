@@ -109,10 +109,10 @@ drawTextBetterer :: proc (ctx : ^RenderingContext, text : string, rect : Rect, a
 
     line := str.builder_make_none()
 
-    line_index : i16 = 0
-    line_index_actual : i16 = -1
+    line_index : i64 = 0
+    line_index_actual : i64 = -1
 
-    len_actual := i16(0)
+    len_actual := i64(0)
     len_max := rect.z
 
     truncated = true
@@ -140,9 +140,9 @@ drawTextBetterer :: proc (ctx : ^RenderingContext, text : string, rect : Rect, a
 
 
         if token.type == .Word {
-            len_current := cast(i16)len(line.buf)
-            len_ws      := ensureWhitespace ? i16(1) : 0
-            len_word    := cast(i16)str_length(token.value)
+            len_current := cast(i64)len(line.buf)
+            len_ws      := ensureWhitespace ? i64(1) : 0
+            len_word    := cast(i64)str_length(token.value)
 
             if len_current + len_ws + len_word <= len_max {
                 if ensureWhitespace {
@@ -151,7 +151,7 @@ drawTextBetterer :: proc (ctx : ^RenderingContext, text : string, rect : Rect, a
 
                 append(&line.buf, token.value)
 
-                len_actual = math.max(len_actual, cast(i16)len(line.buf))
+                len_actual = math.max(len_actual, cast(i64)len(line.buf))
                 line_index_actual = line_index
             }
             else {
@@ -170,7 +170,7 @@ drawTextBetterer :: proc (ctx : ^RenderingContext, text : string, rect : Rect, a
 
                     append(&line.buf, fit)
 
-                    len_actual = math.max(len_actual, cast(i16)len(line.buf))
+                    len_actual = math.max(len_actual, cast(i64)len(line.buf))
                     line_index_actual = line_index
                 }
 
@@ -209,7 +209,7 @@ drawTextBetterer :: proc (ctx : ^RenderingContext, text : string, rect : Rect, a
 
             // We are currently on the line below last text, if we have 2 new
             // lines it should translate into a single line gap
-            line_index += i16(token.n - 1)
+            line_index += i64(token.n - 1)
         }
         else if token.type == .EOF {
             // NOTE: verbatim copypaste from .Word branch

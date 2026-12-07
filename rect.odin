@@ -4,11 +4,9 @@ import "core:fmt"
 import px "core:sys/posix"
 import lx "core:sys/linux"
 
-// TODO: we should really just change it from i16 to i64
-
-Pos     :: [2]i16 // col, row
-Rect    :: [4]i16 // col, row, width, height
-
+Size    :: [2]i64 // width, height
+Pos     :: [2]i64 // col, row
+Rect    :: [4]i64 // col, row, width, height
 
 // NOTE: these are i16 so that underflow won't happen when subtracting
 winsize :: struct {
@@ -18,10 +16,17 @@ winsize :: struct {
     ws_ypixel   : i16,
 }
 
-getScreenRect :: proc () -> (r : Rect, ok : bool) {
+getScreenSize :: proc () -> (s : Size, ok : bool) {
     w : winsize
     ok = lx.ioctl(px.STDIN_FILENO, lx.TIOCGWINSZ, cast(uintptr)&w) == 0
-    r = rect_from_pos({ 0, 0 }, { w.ws_col - 1, w.ws_row - 1 })
+    s = { i64(w.ws_col), i64(w.ws_row) }
+    return
+}
+
+getScreenRect :: proc () -> (r : Rect, ok : bool) {
+    s : Size
+    s, ok = getScreenSize()
+    r = rect_from_size(s)
     return
 }
 
@@ -30,6 +35,8 @@ getScreenRect :: proc () -> (r : Rect, ok : bool) {
 rect_from_pos :: proc (tl : Pos, br : Pos) -> Rect {
     return Rect{ tl.x, tl.y, br.x - tl.x + 1, br.y - tl.y + 1 }
 }
+
+rect_from_size :: proc (size : Size) -> Rect { return Rect{ 0, 0, size.x, size.y } } 
 
 br_from_rect :: proc (rect : Rect) -> Pos {
     return Pos{ rect.x + rect.z, rect.y + rect.w }
@@ -46,13 +53,14 @@ rect_fix :: proc (r : Rect) -> (s : Rect) {
     return
 }
 
-// TODO: we might want a separate type for Size
+size_fix :: pos_fix
 pos_fix :: proc (p : Pos) -> (s : Pos) {
     s = p
     if s.x < 0 do s.x = 0
     if s.y < 0 do s.y = 0
     return
 }
+
 
 is_rect_within_rect :: proc (inner, outer : Rect) -> bool {
     if inner.x < outer.x || inner.y < outer.y { return false }
@@ -66,27 +74,27 @@ is_rect_within_rect :: proc (inner, outer : Rect) -> bool {
     return true
 }
 
-rect_splitVerticalLine :: proc (rect : Rect, leftTakes : i16) -> (lhs : Rect, rhs : Rect) {
+rect_splitVerticalLine :: proc (rect : Rect, leftTakes : i64) -> (lhs : Rect, rhs : Rect) {
     if leftTakes <= 0 { return { rect.x, rect.y, 0, rect.w }, rect }
     if leftTakes >= rect.z { return rect, { rect.x + rect.z, rect.y, 0, rect.w } }
 
     return { rect.x, rect.y, leftTakes, rect.w }, { rect.x + leftTakes, rect.y, rect.z - leftTakes, rect.w }
 }
 
-rect_splitVerticalLineGap :: proc (rect : Rect, leftTakes : i16, gapSize : i16) -> (lhs : Rect, gap : Rect, rhs : Rect) {
+rect_splitVerticalLineGap :: proc (rect : Rect, leftTakes : i64, gapSize : i64) -> (lhs : Rect, gap : Rect, rhs : Rect) {
     lhs, gap = rect_splitVerticalLine(rect, leftTakes)
     gap, rhs = rect_splitVerticalLine(gap, gapSize)
     return
 }
 
-rect_splitHorizontalLine :: proc (rect : Rect, topTakes : i16) -> (top : Rect, bot : Rect) {
+rect_splitHorizontalLine :: proc (rect : Rect, topTakes : i64) -> (top : Rect, bot : Rect) {
     if topTakes <= 0 { return { rect.x, rect.y, rect.z, 0 }, rect }
     if topTakes >= rect.w { return rect, { rect.x, rect.y + rect.w, rect.z, 0 } }
 
     return { rect.x, rect.y, rect.z, topTakes }, { rect.x, rect.y + topTakes, rect.z, rect.w - topTakes }
 }
 
-rect_splitHorizontalLineGap :: proc (rect : Rect, topTakes : i16, gapSize : i16) -> (top : Rect, gap : Rect, bot : Rect) {
+rect_splitHorizontalLineGap :: proc (rect : Rect, topTakes : i64, gapSize : i64) -> (top : Rect, gap : Rect, bot : Rect) {
     top, gap = rect_splitHorizontalLine(rect, topTakes)
     gap, bot = rect_splitHorizontalLine(gap, gapSize)
     return

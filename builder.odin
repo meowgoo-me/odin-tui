@@ -102,12 +102,12 @@ box :: proc (border : BoxType, margin : Rect, padding : Rect, child : ^Element, 
     return builder_store(e, opt)
 }
 
-table :: proc (size : Pos, gap : [2]Maybe(BoxType), stretching : [2]LinearStretching, children : []^Element, opt : BuilderOptions = {}) -> ^Element {
+table :: proc (size : Size, gap : [2]Maybe(BoxType), stretching : [2]LinearStretching, children : []^Element, opt : BuilderOptions = {}) -> ^Element {
     e := builder_prepare(Element_Table_default, opt)
 
     e.children = slice.clone_to_dynamic(children)
 
-    buffer, _ := buffer_create(Rect{ 0, 0, size.x, size.y }, int)
+    buffer, _ := buffer_create(size, int)
     e.configuration = buffer
 
     index := 0

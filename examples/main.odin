@@ -138,7 +138,7 @@ run :: proc () -> bool {
     textPopup := 
         tui.box(.Double, {}, {},
             tui.linear(.Vertical, .None, { { priority = 1, fill = .MinimalNecessary }, {}, {} }, {
-                tui.label("Information idk"),
+                tui.label("Inform asdbabsui dbaisbd iuation idk"),
                 tui.linear(.Horizontal, .None, { { priority = 1, fill = .MinimalNecessary }, {}, {} }, {
                     tui.box(.Single, {}, {}, 
                         tui.label("YES")
@@ -171,7 +171,7 @@ run :: proc () -> bool {
     tui.env_addComponent(&env, tui.Component.MessageBox, 0, textPopup)
 
     tui.env_addLayer(&env, root, { .Fill, .Fill }, true)
-    tui.env_addLayer(&env, textPopup, { .Expand1, .Expand1 }, true)
+    // tui.env_addLayer(&env, textPopup, { .Expand1, .Expand1 }, true)
 
 
 
@@ -208,14 +208,14 @@ run :: proc () -> bool {
 
 
 
-        screenRect := tui.getScreenRect() or_return
+        screenSize := tui.getScreenSize() or_return
 
-        if box.data == nil || box.rect != screenRect {
+        if box.data == nil || box.size != screenSize {
             tui.buffer_free(box)
-            box = tui.buffer_create(screenRect, tui.BoxCellData) or_return
+            box = tui.buffer_create(screenSize, tui.BoxCellData) or_return
         }
 
-        tui.buffer_reset(box, tui.BoxCellData{ {}, tui.FontStyle_default, -1 })
+        tui.buffer_reset(box, tui.BoxCellData{ {}, tui.FontStyle_default })
         tui.c_reset(&cb)
 
 
@@ -227,12 +227,10 @@ run :: proc () -> bool {
 
         // TODO: im not sure, but it might be more useful to delegate context creation to environment
         ctx := tui.RenderingContext{
-            screenRect = screenRect,
+            screenRect = tui.rect_from_size(screenSize),
             commandBuffer = &cb,
 
             bufferBoxes = box,
-            sharedBoxLayer = 0,
-            uniqueBoxLayer = 100000,
         }
 
 

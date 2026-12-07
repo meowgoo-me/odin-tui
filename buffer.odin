@@ -13,26 +13,14 @@ import "core:slice"
 import "core:log"
 
 
-
-
-
-
-
-
-
-
-
-// TODO: Rect -> Pos, rect is kinda bad for buffers in retrospect
-
 // NOTE: data is sequential rows
 Buffer :: struct($Item : typeid) {
-    rect : Rect,
+    size : Size,
     data : []Item,
 }
 
-buffer_create :: proc (r : Rect, $ty : typeid, allocator := context.allocator) -> (buffer : Buffer(ty), ok : bool = false) {
-    size := cast(u64)r.z * cast(u64)r.w
-    buffer = Buffer(ty){ rect = r, data = make([]ty, size, allocator) }
+buffer_create :: proc (size : Size, $ty : typeid, allocator := context.allocator) -> (buffer : Buffer(ty), ok : bool = false) {
+    buffer = Buffer(ty){ size = size, data = make([]ty, size.x * size.y, allocator) }
     ok = true
     return
 }
@@ -41,21 +29,19 @@ buffer_free :: proc (buffer : Buffer($ty)) {
     delete(buffer.data)
 }
 
-buffer_get :: proc (buffer : Buffer($ty), pos : Pos, relative : bool = true) -> (cell : ty, ok : bool = false) {
-    rpos := (!relative) ? (pos - buffer.rect.xy) : pos
-    if rpos.x < 0 || rpos.y < 0 { return }
-    if rpos.x >= buffer.rect.z || rpos.y >= buffer.rect.w { return }
+buffer_get :: proc (buffer : Buffer($ty), pos : Pos) -> (cell : ty, ok : bool = false) {
+    if pos.x < 0 || pos.y < 0 { return }
+    if pos.x >= buffer.size.x || pos.y >= buffer.size.y { return }
 
-    index := rpos.y * buffer.rect.z + rpos.x
+    index := pos.y * buffer.size.x + pos.x
     if index < 0 || cast(int)index >= len(buffer.data) { return }
     return buffer.data[index], true
 }
 
-buffer_set :: proc (buffer : Buffer($ty), pos : Pos, value : ty, relative : bool = true) -> (ok : bool = false) {
-    rpos := (!relative) ? (pos - buffer.rect.xy) : pos
-    if rpos.x < 0 || rpos.y < 0 { return }
-    if rpos.x >= buffer.rect.z || rpos.y >= buffer.rect.w { return }
-    index := rpos.y * buffer.rect.z + rpos.x
+buffer_set :: proc (buffer : Buffer($ty), pos : Pos, value : ty) -> (ok : bool = false) {
+    if pos.x < 0 || pos.y < 0 { return }
+    if pos.x >= buffer.size.x || pos.y >= buffer.size.y { return }
+    index := pos.y * buffer.size.x + pos.x
     if index < 0 || cast(int)index >= len(buffer.data) { return }
     buffer.data[index] = value
     ok = true
@@ -63,7 +49,7 @@ buffer_set :: proc (buffer : Buffer($ty), pos : Pos, value : ty, relative : bool
 }
 
 buffer_reset :: proc (buffer : Buffer($ty), value : ty) {
-    for i in 0..<(buffer.rect.z * buffer.rect.w) {
+    for i in 0..<(buffer.size.x * buffer.size.y) {
         buffer.data[i] = value
     }
 }
@@ -76,33 +62,34 @@ buffer_copyToBuffer :: proc (dst : Buffer($ty), src : Buffer(ty), offset : Pos =
     }
 }
 
+// TODO: should we remove any .None from box?
 drawBoxCell :: proc (buffer : Buffer(BoxCellData), pos : Pos, box : BoxCellData) {
     v, _ := buffer_get(buffer, pos)
-    buffer_set(buffer, pos, BoxCellData{ v.masks | box.masks, box.style, box.layer })
+    buffer_set(buffer, pos, BoxCellData{ v.masks | box.masks, box.style })
 }
 
-drawBox :: proc (buffer : Buffer(BoxCellData), rect : Rect, box : BoxType, style : FontStyle, layer : int) {
+drawBox :: proc (buffer : Buffer(BoxCellData), rect : Rect, box : BoxType, style : FontStyle) {
     if box == .None { return }
     br := br_from_rect(rect)
 
     for x in (rect.x + 1)..<(br.x - 1) {
-        drawBoxCell(buffer, Pos{ x,   rect.y }, BoxCellData{ { {}, { box }, {}, { box } }, style, layer })
-        drawBoxCell(buffer, Pos{ x, br.y - 1 }, BoxCellData{ { {}, { box }, {}, { box } }, style, layer })
+        drawBoxCell(buffer, Pos{ x,   rect.y }, BoxCellData{ { {}, { box }, {}, { box } }, style })
+        drawBoxCell(buffer, Pos{ x, br.y - 1 }, BoxCellData{ { {}, { box }, {}, { box } }, style })
     }
 
     for y in (rect.y + 1)..<(br.y - 1) {
-        drawBoxCell(buffer, Pos{ rect.x,   y }, BoxCellData{ { { box }, {}, { box }, {} }, style, layer })
-        drawBoxCell(buffer, Pos{ br.x - 1, y }, BoxCellData{ { { box }, {}, { box }, {} }, style, layer })
+        drawBoxCell(buffer, Pos{ rect.x,   y }, BoxCellData{ { { box }, {}, { box }, {} }, style })
+        drawBoxCell(buffer, Pos{ br.x - 1, y }, BoxCellData{ { { box }, {}, { box }, {} }, style })
     }
 
     // tl tr br bl
-    drawBoxCell(buffer, Pos{ rect.x,   rect.y   }, BoxCellData{ { {},      { box }, { box }, {}      }, style, layer })
-    drawBoxCell(buffer, Pos{ br.x - 1, rect.y   }, BoxCellData{ { {},      {},      { box }, { box } }, style, layer })
-    drawBoxCell(buffer, Pos{ br.x - 1, br.y - 1 }, BoxCellData{ { { box }, {},      {},      { box } }, style, layer })
-    drawBoxCell(buffer, Pos{ rect.x,   br.y - 1 }, BoxCellData{ { { box }, { box }, {},      {}      }, style, layer })
+    drawBoxCell(buffer, Pos{ rect.x,   rect.y   }, BoxCellData{ { {},      { box }, { box }, {}      }, style })
+    drawBoxCell(buffer, Pos{ br.x - 1, rect.y   }, BoxCellData{ { {},      {},      { box }, { box } }, style })
+    drawBoxCell(buffer, Pos{ br.x - 1, br.y - 1 }, BoxCellData{ { { box }, {},      {},      { box } }, style })
+    drawBoxCell(buffer, Pos{ rect.x,   br.y - 1 }, BoxCellData{ { { box }, { box }, {},      {}      }, style })
 }
 
-drawLine :: proc (buffer : Buffer(BoxCellData), rect : Rect, box : BoxType, style : FontStyle, layer : int) {
+drawLine :: proc (buffer : Buffer(BoxCellData), rect : Rect, box : BoxType, style : FontStyle) {
     if box == .None { return }
     if rect.z != 1 && rect.w != 1 { return }
     
@@ -111,26 +98,26 @@ drawLine :: proc (buffer : Buffer(BoxCellData), rect : Rect, box : BoxType, styl
     br := br_from_rect(rect)
     for y in (rect.y)..<(br.y) {
         for x in (rect.x)..<(br.x) {
-            drawBoxCell(buffer, { x, y }, BoxCellData{ mask, style, layer })
+            drawBoxCell(buffer, { x, y }, BoxCellData{ mask, style })
         }
     }
 
     // NOTE: ehhhh idk this is kinda jank but it works for reasonable cases
     if rect.z == 1 {
-        drawBoxCell(buffer, { rect.x, rect.y - 1 }, BoxCellData{ { {}, {}, { box }, {} }, style, layer })
-        drawBoxCell(buffer, { rect.x, br.y },       BoxCellData{ { { box }, {}, {}, {} }, style, layer })
+        drawBoxCell(buffer, { rect.x, rect.y - 1 }, BoxCellData{ { {}, {}, { box }, {} }, style })
+        drawBoxCell(buffer, { rect.x, br.y },       BoxCellData{ { { box }, {}, {}, {} }, style })
     }
     else {
-        drawBoxCell(buffer, { rect.x - 1, rect.y }, BoxCellData{ { {}, { box }, {}, {} }, style, layer })
-        drawBoxCell(buffer, { br.x,       rect.y }, BoxCellData{ { {}, {}, {}, { box } }, style, layer })
+        drawBoxCell(buffer, { rect.x - 1, rect.y }, BoxCellData{ { {}, { box }, {}, {} }, style })
+        drawBoxCell(buffer, { br.x,       rect.y }, BoxCellData{ { {}, {}, {}, { box } }, style })
     }
 }
 
 cc_resolveBoxBuffer :: proc (cb : ^CommandBuffer, buffer : Buffer(BoxCellData)) {
-    for y in 0..<buffer.rect.w {
+    for y in 0..<buffer.size.y {
         consecutive := false
 
-        for x in 0..<buffer.rect.z {
+        for x in 0..<buffer.size.x {
             box := buffer_get(buffer, { x, y }) or_continue
             if box.masks == {} {
                 consecutive = false
@@ -139,6 +126,7 @@ cc_resolveBoxBuffer :: proc (cb : ^CommandBuffer, buffer : Buffer(BoxCellData)) 
 
 
             candidate : BoxCharacter
+            foundCandidate : bool = false
             for c in BoxCharacters {
                 if (box.masks[0] & c.masks[0] == {} && box.masks[0] | c.masks[0] != {}) ||
                    (box.masks[1] & c.masks[1] == {} && box.masks[1] | c.masks[1] != {}) ||
@@ -146,13 +134,17 @@ cc_resolveBoxBuffer :: proc (cb : ^CommandBuffer, buffer : Buffer(BoxCellData)) 
                    (box.masks[3] & c.masks[3] == {} && box.masks[3] | c.masks[3] != {}) { continue }
 
                 candidate = c
+                foundCandidate = true
                 break
             }
 
+            if !foundCandidate {
+                candidate.character = '#'
+            }
 
             if !consecutive {
                 consecutive = true
-                c_goto(cb, { x, y } + buffer.rect.xy)
+                c_goto(cb, { x, y })
             }
             c_style(cb, box.style)
             c_appendRune(cb, candidate.character)
@@ -251,7 +243,4 @@ RenderingContext :: struct {
     commandBuffer : ^CommandBuffer,
 
     bufferBoxes : Buffer(BoxCellData),
-    // TODO: remove, this isnt needed with new box rendering
-    sharedBoxLayer : int,
-    uniqueBoxLayer : int,
 }

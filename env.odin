@@ -95,6 +95,8 @@ env_blueprint :: proc (env : ^Environment, blueprint : $ty, index : $ity, $cty :
 
 
 
+// TODO: We probably want higher layers to block/have exclusive input
+// instead of whatever this is
 env_input :: proc (env : ^Environment, input : rune) {
     // #reverse for layer in env.layers {
     for layer in env.layers {
@@ -170,9 +172,7 @@ env_removeLayer :: proc (env : ^Environment, layerId : int) {
     giveFocusToId := toRemove.returnFocusTo
     focusValue := toRemove.focused
 
-    // TODO: the elements are allocated by the user prior to creating the layer,
-    // but we probably still need to come up with some way to free elements, if
-    // we ever need to create prefabs or smth like that
+    // TODO: specify somewhere whether to free the root
     ordered_remove(&env.layers, toRemoveIndex)
 
     giveFocus, _, okf := env_getLayer(env, giveFocusToId)
@@ -193,7 +193,7 @@ env_render :: proc (env : ^Environment, ctx : ^RenderingContext, rect : Rect) {
 
         if i != 0 {
             cc_fill(ctx.commandBuffer, elementRect)
-            buffer_reset(ctx.bufferBoxes, BoxCellData{ {}, FontStyle_default, -1 })
+            buffer_reset(ctx.bufferBoxes, BoxCellData{ {}, FontStyle_default })
         }
 
         element_render(layer.root, ctx, elementRect)

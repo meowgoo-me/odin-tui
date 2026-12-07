@@ -71,9 +71,7 @@ FontStyle :: struct {
 // stdout only for the very final step? I guess it is kinda more efficient
 // in some cases, but idk. Probably doesn't matter either way tbh
 
-// TODO: Is default just no mode and Standard.Default color?
-// NOTE: how the fuck is this not a compile time constant
-FontStyle_default := FontStyle{
+FontStyle_default :: FontStyle{
     mode = {},
     fg = Color.Default,
     bg = Color.Default,
@@ -136,7 +134,6 @@ CellData :: struct {
 BoxCellData :: struct {
     masks : [4]BoxTypeMask,
     style : FontStyle,
-    layer : int,
 }
 
 // NOTE: there is no latency to copying into user memory as compared to writing to stdout, so we just immediately execute all commands
@@ -169,8 +166,8 @@ c_appendRune :: proc (cbb : ^CommandBuffer, r : rune) {
     case CommandBuffer_Buffer:
         buffer_set(cb.buffer, cb.pos, CellData{ r = r, style = cb.style })
         cb.pos.x += 1
-        if cb.pos.x >= cb.buffer.rect.x + cb.buffer.rect.z {
-            cb.pos.x = cb.buffer.rect.x
+        if cb.pos.x >= cb.buffer.size.x {
+            cb.pos.x = 0
             cb.pos.y += 1
         }
     }

@@ -10,9 +10,6 @@ import "core:log"
 
 
 
-// TODO: remove divideBetween-related calculations that aren't needed anymore (I'm scared to untangle that mess rn imma be real)
-
-
 EventType :: enum {
     Quit,
 }
@@ -109,7 +106,6 @@ Element :: struct {
 
     // TODO: this might become a struct of style-related things
     stretch : [2]bool,
-    newBoxesLayer : bool,
 }
 
 style_default :: proc (self : ^Element, suggestedStyle : FontStyle) -> (style : FontStyle) {
@@ -214,16 +210,8 @@ element_render :: proc (e : ^Element, ctx : ^RenderingContext, rect : Rect) {
     newStyle := e->style(oldStyle)
     c_style(ctx.commandBuffer, newStyle)
 
-    oldLayer := ctx.sharedBoxLayer
-
-    if e.newBoxesLayer {
-        ctx.sharedBoxLayer += 1
-    }
-
     e->render(ctx, rect)
     e.lastRenderedRect = rect
-
-    ctx.sharedBoxLayer = oldLayer
 }
 
 element_negotiate :: proc (e : ^Element, constraints : Constraints) -> (size : Pos) {
@@ -643,8 +631,6 @@ Element_Box_default :: Element_Box{
     kind = "Box",
     size = size_of(Element_Box),
 
-    newBoxesLayer = true,
-
     style = style_default,
 
     render = proc (self : ^Element, ctx : ^RenderingContext, rect : Rect) {
@@ -653,7 +639,7 @@ Element_Box_default :: Element_Box{
         rect_m := rect_fix(rect + { self.margin.w, self.margin.x, -(self.margin.y + self.margin.w), -(self.margin.z + self.margin.x) })
 
         if self.border != .None {
-            drawBox(ctx.bufferBoxes, rect_m, self.border, FontStyle_default, ctx.sharedBoxLayer)
+            drawBox(ctx.bufferBoxes, rect_m, self.border, FontStyle_default)
             rect_m = rect_fix(rect_m + { 1, 1, -2, -2 })
         }
 
@@ -667,7 +653,7 @@ Element_Box_default :: Element_Box{
     negotiate = proc (self : ^Element, constraints : Constraints) -> (size : Pos) {
         self := cast(^Element_Box)self
 
-        border : i16 = self.border != .None ? 1 : 0
+        border : i64 = self.border != .None ? 1 : 0
         delta := Pos{
             self.margin.w + self.margin.y + self.padding.w + self.padding.y + (border * 2),
             self.margin.x + self.margin.z + self.padding.x + self.padding.z + (border * 2),
@@ -744,11 +730,11 @@ Element_Label_default :: Element_Label{
         rect, truncated := drawTextBetterer(nil, self.text, { 0, 0, constraints.maxSize.x, constraints.maxSize.y }, { .Left, .Top }, .NoWrapping, rendering = false)
         if truncated { return constraints.maxSize }
 
-        wlo : i16 = 0
-        whi : i16 = rect.z
-        wcc : i16 = 0
-        wtmp : i16 = 0
-        ry : i16 = 0
+        wlo : i64 = 0
+        whi : i64 = rect.z
+        wcc : i64 = 0
+        wtmp : i64 = 0
+        ry : i64 = 0
 
         found := false
 
@@ -864,7 +850,7 @@ Element_Linear_default :: Element_Linear{
         self := cast(^Element_Linear)self
 
 
-        m := Pos{ i16(self.isHorizontal), i16(!self.isHorizontal) }
+        m := Pos{ i64(self.isHorizontal), i64(!self.isHorizontal) }
         ss := (m * Pos_from_Nav(dir))
         s := ss.x + ss.y
 
@@ -940,7 +926,7 @@ Element_Scroll_default :: Element_Scroll{
         if self.scrollbar.x { rect.w -= 1 }
         if self.scrollbar.y { rect.z -= 1 }
 
-        maxSize := Pos{ self.scroll.x ? max(i16) : rect.z, self.scroll.y ? max(i16) : rect.w }
+        maxSize := Pos{ self.scroll.x ? max(i64) : rect.z, self.scroll.y ? max(i64) : rect.w }
 
         c := self.children[0]
         size := element_negotiate(c, Constraints{ maxSize = maxSize, preferredSize = rect.zw, widthByHeightPriceRatio = 1 })
@@ -953,8 +939,8 @@ Element_Scroll_default :: Element_Scroll{
 
         // NOTE: thank GOD we don't have or_do!!!!!
         for _ in 0..<1 {
-            buffer := buffer_create(srect, CellData) or_break
-            box    := buffer_create(srect, BoxCellData) or_break
+            buffer := buffer_create(srect.zw, CellData) or_break
+            box    := buffer_create(srect.zw, BoxCellData) or_break
 
             defer buffer_free(buffer)
             defer buffer_free(box)
@@ -1002,14 +988,14 @@ Element_Scroll_default :: Element_Scroll{
             c_style(ctx.commandBuffer, oldStyle)
 
 
-            calculateScrollbar :: proc (visible : i16, total : i16, scroll : i16, offset : i16) -> (start_size : Pos) {
+            calculateScrollbar :: proc (visible : i64, total : i64, scroll : i64, offset : i64) -> (start_size : Pos) {
                 v := cast(f64)visible
                 t := cast(f64)total
                 s := cast(f64)scroll
                 o := cast(f64)offset
 
-                start_size.x = cast(i16)math.round((o / t) * s)
-                start_size.y = cast(i16)math.round((v / t) * s)
+                start_size.x = cast(i64)math.round((o / t) * s)
+                start_size.y = cast(i64)math.round((v / t) * s)
 
                 if offset == 0 { start_size.x = 0 }
                 if offset > 0 && start_size.x == 0 && start_size.y < scroll { start_size.x += 1 }
@@ -1123,7 +1109,7 @@ linearStretching_get :: proc (l : LinearStretching, i : int) -> (s : Stretching)
 Element_Linear_internalRender :: proc (self : ^Element, ctx : ^RenderingContext, rect : Rect, preferred : Pos, rendering : bool) -> (size : Pos) {
     self := cast(^Element_Linear)self
 
-    sizes := make([]i16, len(self.children))
+    sizes := make([]i64, len(self.children))
     defer delete(sizes)
 
     caps := make([]u64, len(self.children))
@@ -1155,14 +1141,14 @@ Element_Linear_internalRender :: proc (self : ^Element, ctx : ^RenderingContext,
         else { return p.xy }
     }
 
-    singleMax : i16 = 0
+    singleMax : i64 = 0
     singlePreferred := mflip(preferred, h).x
 
     rect := rect
     oldRect := rect
 
     border, useGap := self.gap.?
-    lg := i16(len(self.children) - 1)
+    lg := i64(len(self.children) - 1)
     g := mflip({ 0, useGap ? lg : 0 }, h)
     rect -= { 0, 0, g.x, g.y }
 
@@ -1175,7 +1161,7 @@ Element_Linear_internalRender :: proc (self : ^Element, ctx : ^RenderingContext,
         l = cast(u64)linearLimit
     }
 
-    linearTotal : i16 = 0
+    linearTotal : i64 = 0
 
 
     lastIteration :: 1
@@ -1184,9 +1170,9 @@ Element_Linear_internalRender :: proc (self : ^Element, ctx : ^RenderingContext,
         singleMax = 0
 
         for c, i in self.children {
-            maxSize := Pos{ singleLimit, cast(i16)linearLimits[i] }
+            maxSize := Pos{ singleLimit, cast(i64)linearLimits[i] }
 
-            preferredSize := Pos{ singlePreferred, math.min(cast(i16)linearLimits[i], linearLimit / cast(i16)len(self.children)) }
+            preferredSize := Pos{ singlePreferred, math.min(cast(i64)linearLimits[i], linearLimit / cast(i64)len(self.children)) }
             if stretchings[i].fill == .MinimalPossible { preferredSize.y = 1 }
 
             wbhRatio : f64 = 1
@@ -1211,14 +1197,9 @@ Element_Linear_internalRender :: proc (self : ^Element, ctx : ^RenderingContext,
         }
 
         applyStretching(cast(u64)total, stretchings, linearLimits)
-        // divideBetween(cast(u64)math.abs(delta), priorities, transmute([]u64)deltas, maxValues = limit)
-
-        // for d, i in deltas {
-        //     linearLimits[i] = sizes[i] + (sign_i16(delta) * cast(i16)d)
-        // }
     }
 
-    linearTotal = cast(i16)math.sum(linearLimits)
+    linearTotal = cast(i64)math.sum(linearLimits)
 
     if !rendering {
         size = mflip(Pos{ singleMax, linearTotal + g.y }, h)
@@ -1227,16 +1208,16 @@ Element_Linear_internalRender :: proc (self : ^Element, ctx : ^RenderingContext,
 
     offset := rect.xy
     for c, i in self.children {
-        size := Pos{ singleLimit, cast(i16)linearLimits[i] }
+        size := Pos{ singleLimit, cast(i64)linearLimits[i] }
         size = mflip(size, h)
 
         element_render(c, ctx, { offset.x, offset.y, size.x, size.y })
 
-        offset += mflip(Pos{ 0, cast(i16)linearLimits[i] }, h)
+        offset += mflip(Pos{ 0, cast(i64)linearLimits[i] }, h)
 
         if useGap && i != len(self.children) - 1 {
             gsize := mflip(Pos{ singleLimit, 1 }, h)
-            drawLine(ctx.bufferBoxes, { offset.x, offset.y, gsize.x, gsize.y }, border, FontStyle_default, ctx.sharedBoxLayer)
+            drawLine(ctx.bufferBoxes, { offset.x, offset.y, gsize.x, gsize.y }, border, FontStyle_default)
             offset += mflip(Pos{ 0, 1 }, h)
         }
     }
@@ -1288,8 +1269,8 @@ Element_Table_default :: Element_Table{
         focus, found := element_findChildContainingFocus(self)
         if !found { return }
 
-        for x in 0..<self.configuration.rect.z {
-            for y in 0..<self.configuration.rect.w {
+        for x in 0..<self.configuration.size.x {
+            for y in 0..<self.configuration.size.y {
                 n := buffer_get(self.configuration, { x, y }) or_continue
                 e := self.children[n]
                 if e != focus { continue }
@@ -1336,47 +1317,47 @@ calculatePriority :: proc (s : Stretching, subtract : bool = false) -> u64 {
 Element_Table_internalRender :: proc (self : ^Element, rect : Rect, ctx : ^RenderingContext, render : bool) -> (size : Pos) {
     self := cast(^Element_Table)self
 
-    maxCols := make([]i16, self.configuration.rect.z)
-    maxRows := make([]i16, self.configuration.rect.w)
-    limCols := make([]u64, self.configuration.rect.z)
-    limRows := make([]u64, self.configuration.rect.w)
+    maxCols := make([]i64, self.configuration.size.x)
+    maxRows := make([]i64, self.configuration.size.y)
+    limCols := make([]u64, self.configuration.size.x)
+    limRows := make([]u64, self.configuration.size.y)
     defer delete(maxCols)
     defer delete(maxRows)
     defer delete(limCols)
     defer delete(limRows)
 
-    capCols := make([]u64, self.configuration.rect.z)
-    capRows := make([]u64, self.configuration.rect.w)
+    capCols := make([]u64, self.configuration.size.x)
+    capRows := make([]u64, self.configuration.size.y)
     defer delete(capCols)
     defer delete(capRows)
 
 
-    deltaCols := make([]i64, self.configuration.rect.z)
-    deltaRows := make([]i64, self.configuration.rect.w)
+    deltaCols := make([]i64, self.configuration.size.x)
+    deltaRows := make([]i64, self.configuration.size.y)
     defer delete(deltaCols)
     defer delete(deltaRows)
 
 
 
-    priorityCols := make([]u64, self.configuration.rect.z)
-    priorityRows := make([]u64, self.configuration.rect.w)
+    priorityCols := make([]u64, self.configuration.size.x)
+    priorityRows := make([]u64, self.configuration.size.y)
     defer delete(priorityCols)
     defer delete(priorityRows)
 
 
-    stretchingCols := make([]Stretching, self.configuration.rect.z)
+    stretchingCols := make([]Stretching, self.configuration.size.x)
     defer delete(stretchingCols)
-    stretchingRows := make([]Stretching, self.configuration.rect.w)
+    stretchingRows := make([]Stretching, self.configuration.size.y)
     defer delete(stretchingRows)
 
-    for i in 0..<self.configuration.rect.z {
+    for i in 0..<self.configuration.size.x {
         s := linearStretching_get(self.stretchingCols, cast(int)i)
 
         stretchingCols[i] = s
         priorityCols[i] = calculatePriority(s)
     }
 
-    for i in 0..<self.configuration.rect.w {
+    for i in 0..<self.configuration.size.y {
         s := linearStretching_get(self.stretchingRows, cast(int)i)
 
         stretchingRows[i] = s
@@ -1393,7 +1374,7 @@ Element_Table_internalRender :: proc (self : ^Element, rect : Rect, ctx : ^Rende
     gap := [2]BoxType{ gapX, gapY }
     useGap := [2]bool{ useGapX, useGapY }
 
-    gapSize := [2]i16{ useGap.x ? (self.configuration.rect.z - 1) : 0, useGap.y ? (self.configuration.rect.w - 1) : 0 }
+    gapSize := [2]i64{ useGap.x ? (self.configuration.size.x - 1) : 0, useGap.y ? (self.configuration.size.y - 1) : 0 }
 
     rect -= { 0, 0, gapSize.x, gapSize.y }
 
@@ -1412,14 +1393,14 @@ Element_Table_internalRender :: proc (self : ^Element, rect : Rect, ctx : ^Rende
 
 
         // TODO: loop in order of multiplicative preference
-        for x in 0..<self.configuration.rect.z {
-            for y in 0..<self.configuration.rect.w {
+        for x in 0..<self.configuration.size.x {
+            for y in 0..<self.configuration.size.y {
                 n := buffer_get(self.configuration, { x, y }) or_continue
                 e := self.children[n]
 
-                maxSize := Pos{ cast(i16)limCols[x], cast(i16)limRows[y] }
+                maxSize := Pos{ cast(i64)limCols[x], cast(i64)limRows[y] }
 
-                preferredSize := Pos{ math.min(maxSize.x, rect.z / self.configuration.rect.z), math.min(maxSize.y, rect.w / self.configuration.rect.w) }
+                preferredSize := Pos{ math.min(maxSize.x, rect.z / self.configuration.size.x), math.min(maxSize.y, rect.w / self.configuration.size.y) }
                 if stretchingCols[x].fill == .MinimalPossible { preferredSize.x = 1 }
                 if stretchingRows[y].fill == .MinimalPossible { preferredSize.y = 1 }
 
@@ -1460,21 +1441,10 @@ Element_Table_internalRender :: proc (self : ^Element, rect : Rect, ctx : ^Rende
 
         applyStretching(cast(u64)tc, stretchingCols, limCols)
         applyStretching(cast(u64)tr, stretchingRows, limRows)
-
-        // divideBetween(cast(u64)math.abs(dc), priorityCols, transmute([]u64)deltaCols, maxValues = lc)
-        // divideBetween(cast(u64)math.abs(dr), priorityRows, transmute([]u64)deltaRows, maxValues = lr)
-        //
-        // for d, i in deltaCols {
-        //     limCols[i] = maxCols[i] + (sign_i16(dc) * cast(i16)d)
-        // }
-        //
-        // for d, i in deltaRows {
-        //     limRows[i] = maxRows[i] + (sign_i16(dr) * cast(i16)d)
-        // }
     }
 
-    totalCols := cast(i16)math.sum(limCols)
-    totalRows := cast(i16)math.sum(limRows)
+    totalCols := cast(i64)math.sum(limCols)
+    totalRows := cast(i64)math.sum(limRows)
 
     size = { totalCols, totalRows } + gapSize
 
@@ -1484,19 +1454,19 @@ Element_Table_internalRender :: proc (self : ^Element, rect : Rect, ctx : ^Rende
 
 
     offset := rect.xy
-    for x in 0..<self.configuration.rect.z {
-        for y in 0..<self.configuration.rect.w {
+    for x in 0..<self.configuration.size.x {
+        for y in 0..<self.configuration.size.y {
             n := buffer_get(self.configuration, { x, y }) or_continue
             e := self.children[n]
 
-            msize := Pos{ cast(i16)limCols[x], cast(i16)limRows[y] }
+            msize := Pos{ cast(i64)limCols[x], cast(i64)limRows[y] }
             element_render(e, ctx, { offset.x, offset.y, msize.x, msize.y })
 
             offset.y += msize.y
 
-            if useGap.y && y < self.configuration.rect.w - 1 {
+            if useGap.y && y < self.configuration.size.y - 1 {
                 if x == 0 {
-                    drawLine(ctx.bufferBoxes, { offset.x, offset.y, oldRect.z, 1 }, gap.y, FontStyle_default, ctx.sharedBoxLayer)
+                    drawLine(ctx.bufferBoxes, { offset.x, offset.y, oldRect.z, 1 }, gap.y, FontStyle_default)
                 }
 
                 offset.y += 1
@@ -1504,10 +1474,10 @@ Element_Table_internalRender :: proc (self : ^Element, rect : Rect, ctx : ^Rende
         }
 
         offset.y = rect.y
-        offset.x += cast(i16)(limCols[x])
+        offset.x += cast(i64)(limCols[x])
 
-        if useGap.x && x < self.configuration.rect.z - 1 {
-            drawLine(ctx.bufferBoxes, { offset.x, offset.y, 1, oldRect.w }, gap.x, FontStyle_default, ctx.sharedBoxLayer)
+        if useGap.x && x < self.configuration.size.x - 1 {
+            drawLine(ctx.bufferBoxes, { offset.x, offset.y, 1, oldRect.w }, gap.x, FontStyle_default)
             offset.x += 1
         }
     }
